@@ -1,0 +1,17 @@
+diff --git a/kernel/compat/kernel_compat.h b/kernel/compat/kernel_compat.h
+index 5b5e1d8..9ec0241 100644
+--- a/kernel/compat/kernel_compat.h
++++ b/kernel/compat/kernel_compat.h
+@@ -49,1 +49,1 @@
+-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 19, 0)
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 19, 0) && !defined(__arm__)
+diff --git a/kernel/tools/code_generation/preinit_runner/preinit_runner.mk b/kernel/tools/code_generation/preinit_runner/preinit_runner.mk
+index 5ec7921..e63e31b 100644
+--- a/kernel/tools/code_generation/preinit_runner/preinit_runner.mk
++++ b/kernel/tools/code_generation/preinit_runner/preinit_runner.mk
+@@ -26,1 +26,1 @@
+-KSU_RUNNER_CFLAGS := $(KSU_RUNNER_TARGET_FLAGS) -std=gnu11 -Os -Wall \
++KSU_RUNNER_CFLAGS := $(KSU_RUNNER_TARGET_FLAGS) $(if $(filter arm,$(ARCH)),-march=armv7-a) -std=gnu11 -Os -Wall \
+@@ -36,1 +36,1 @@
+-KSU_RUNNER_LIBS := $(shell $(CC) $(KSU_RUNNER_TARGET_FLAGS) -print-libgcc-file-name)
++KSU_RUNNER_LIBS := $(shell $(CROSS_COMPILE)gcc -print-libgcc-file-name)

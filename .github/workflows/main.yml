@@ -12,21 +12,60 @@ jobs:
       contents: read
 
     steps:
+      - name: Checkout kernel source
+        uses: actions/checkout@v4
+
+      - name: Set up BakaSU with ARM32 syscall compatibility
+        run: |
+          set -euo pipefail
+
+          ksu_ref="ee6f4c6d95aceb355856382e933b796e32df47d1"
+          curl -fsSL "https://github.com/Baka-SU/BakaSU/raw/${ksu_ref}/kernel/setup.sh" -o ksu_setup.sh
+          bash ksu_setup.sh "$ksu_ref"
+          git -C KernelSU apply --unidiff-zero "$GITHUB_WORKSPACE/.github/patches/bakasu-arm32-syscall-wrapper.patch"
+          test -s KernelSU/kernel/compat/kernel_compat.h
+
+      - name: Install ARM32 cross compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-linux-gnueabihf
+
       - name: Build Kernel
         uses: malnarchy/kernel_build_action@copilot/arm32-compiler-selection
         env:
           KCFLAGS: "-Wno-error=strict-prototypes -Wno-error=unused-but-set-variable -gdwarf-4"
         with:
-          kernel-url: https://github.com/Kingkongestafet8/android_kernel_-xiaomi-ice.git
-          kernel-dir: kernel
-          kernel-branch: BakaSu
+          kernel-url: .
           config: ice_defconfig
           arch: arm
-          ksu: true
-          ksu-other: true
-          ksu-url: https://github.com/Baka-SU/BakaSU.git
-          ksu-version: main
-          merge-configs: '["arch/arm/configs/ice_bakasu.config"]'
           disable-lto: true
           anykernel3: true
           anykernel3-device: ice
+
+      - name: Package KernelFlasher ZIP and LZMA archive
+        run: |
+          set -euo pipefail
+
+          kernel_image="out/arch/arm/boot/zImage"
+          device_tree="arch/arm/boot/mt6761.dtb"
+          test -s "$kernel_image"
+          test -s "$device_tree"
+          file "$device_tree" | grep -q "Device Tree Blob"
+
+          mkdir -p build artifacts
+          cp "$kernel_image" build/zImage
+          cp "$device_tree" build/dtb
+
+          (cd build && zip -qr "$GITHUB_WORKSPACE/artifacts/ResukiSu-Ice-KernelFlasher.zip" .)
+          tar --lzma -cf artifacts/ResukiSu-Ice-armv7.tar.lzma \
+            -C out/arch/arm/boot zImage \
+            -C "$GITHUB_WORKSPACE/arch/arm/boot" mt6761.dtb
+
+          unzip -t artifacts/ResukiSu-Ice-KernelFlasher.zip
+          tar --list --file artifacts/ResukiSu-Ice-armv7.tar.lzma
+
+      - name: Upload flashable packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: ResukiSu-Ice-KernelFlasher
+          path: artifacts/*
