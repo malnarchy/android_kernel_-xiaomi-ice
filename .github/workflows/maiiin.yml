@@ -55,6 +55,8 @@ jobs:
           rm -f "${{ github.workspace }}/gcc49.tar.gz"
           "$GCC_DIR/bin/arm-linux-androideabi-gcc" --version
           "$GCC_DIR/bin/arm-linux-androideabi-as" --version
+          test -x "$GCC_DIR/bin/arm-linux-androideabi-ld.bfd"
+          "$GCC_DIR/bin/arm-linux-androideabi-ld.bfd" --version
 
       - name: Fetch optional Clang toolchain
         if: ${{ inputs.clang_url != '' }}
@@ -109,12 +111,11 @@ jobs:
           fi
 
           cd "$KDIR"
-          MAKE_ARGS=(O=out ARCH=arm CROSS_COMPILE=arm-linux-androideabi- LOCALVERSION="$LOCALVERSION")
+          MAKE_ARGS=(O=out ARCH=arm CROSS_COMPILE=arm-linux-androideabi- LD=arm-linux-androideabi-ld.bfd LOCALVERSION="$LOCALVERSION")
           if [ -n "${CLANG_BIN:-}" ]; then
             MAKE_ARGS+=(
               CC=clang
               CLANG_TRIPLE=arm-linux-gnueabi-
-              LD=arm-linux-androideabi-ld
               AS=arm-linux-androideabi-as
               AR=arm-linux-androideabi-ar
               NM=arm-linux-androideabi-nm
@@ -142,12 +143,11 @@ jobs:
           export KBUILD_BUILD_USER=malnarchy
           export KBUILD_BUILD_HOST=ice
 
-          MAKE_ARGS=(O=out -j"$(nproc)" ARCH=arm CROSS_COMPILE=arm-linux-androideabi- LOCALVERSION="$LOCALVERSION")
+          MAKE_ARGS=(O=out -j"$(nproc)" ARCH=arm CROSS_COMPILE=arm-linux-androideabi- LD=arm-linux-androideabi-ld.bfd LOCALVERSION="$LOCALVERSION")
           if [ -n "${CLANG_BIN:-}" ]; then
             MAKE_ARGS+=(
               CC=clang
               CLANG_TRIPLE=arm-linux-gnueabi-
-              LD=arm-linux-androideabi-ld
               AS=arm-linux-androideabi-as
               AR=arm-linux-androideabi-ar
               NM=arm-linux-androideabi-nm
