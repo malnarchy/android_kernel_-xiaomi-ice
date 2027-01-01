@@ -486,12 +486,12 @@ int ccci_dump_write(int md_id, int buf_type,
 
 			write_len = scnprintf(temp_log, CCCI_LOG_MAX_WRITE,
 					     "[%04ld-%02d-%02d %02d:%02d:%02d.%03d]",
-					     now_time.tm_year + 1900,
-					     now_time.tm_mon + 1,
-					     now_time.tm_mday,
-					     now_time.tm_hour,
-					     now_time.tm_min,
-					     now_time.tm_sec,
+					     (long)(now_time.tm_year + 1900),
+					     (int)(now_time.tm_mon + 1),
+					     (int)now_time.tm_mday,
+					     (int)now_time.tm_hour,
+					     (int)now_time.tm_min,
+					     (int)now_time.tm_sec,
 					     (int)savetv.tv_usec);
 
 			write_len += scnprintf(temp_log + write_len,
