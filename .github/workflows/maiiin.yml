@@ -1,0 +1,224 @@
+name: Build 4.19-malnarchy new Kernel (ice)
+
+on:
+  workflow_dispatch:
+    inputs:
+      kernel_repo:
+        description: "URL repo kernel Redmi A1 (ice)"
+        type: string
+        required: false
+        default: "https://github.com/malnarchy/android_kernel_-xiaomi-ice.git"
+      kernel_branch:
+        description: "Branch repo kernel"
+        type: string
+        required: false
+        default: "main"
+      defconfig:
+        description: "Nama file defconfig di arch/arm/configs"
+        type: string
+        required: false
+        default: "ice_defconfig"
+      localversion:
+        description: "Akhiran versi kernel (LOCALVERSION)"
+        type: string
+        required: false
+        default: "-malnarchy"
+      clang_url:
+        description: "Opsional: URL tarball Clang (kosong = pakai GCC 4.9)"
+        type: string
+        required: false
+        default: ""
+
+jobs:
+  build-kernel:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+
+    steps:
+      - name: Install kernel build dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq \
+            bc bison build-essential ccache cpio curl file flex git kmod \
+            libelf-dev libssl-dev libxml2 lz4 python3 rsync unzip xz-utils zlib1g-dev zstd
+
+      - name: Fetch AOSP GCC 4.9 arm-linux-androideabi toolchain
+        run: |
+          set -euo pipefail
+          GCC_DIR="${{ github.workspace }}/tc/gcc49"
+          mkdir -p "$GCC_DIR"
+          curl -fsSL --retry 5 --retry-delay 5 \
+            "https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/arm/arm-linux-androideabi-4.9/+archive/android-7.1.0_r5.tar.gz" \
+            -o "${{ github.workspace }}/gcc49.tar.gz"
+          tar -xzf "${{ github.workspace }}/gcc49.tar.gz" -C "$GCC_DIR"
+          rm -f "${{ github.workspace }}/gcc49.tar.gz"
+          "$GCC_DIR/bin/arm-linux-androideabi-gcc" --version
+          "$GCC_DIR/bin/arm-linux-androideabi-as" --version
+
+      - name: Fetch optional Clang toolchain
+        if: ${{ inputs.clang_url != '' }}
+        env:
+          CLANG_URL: ${{ inputs.clang_url }}
+        run: |
+          set -euo pipefail
+          CLANG_DIR="${{ github.workspace }}/tc/clang"
+          mkdir -p "$CLANG_DIR"
+          curl -fsSL --retry 5 --retry-delay 5 "$CLANG_URL" -o "${{ github.workspace }}/clang.tar"
+          tar -xf "${{ github.workspace }}/clang.tar" -C "$CLANG_DIR"
+          rm -f "${{ github.workspace }}/clang.tar"
+          if [ -x "$CLANG_DIR/bin/clang" ]; then
+            CLANG_BIN="$CLANG_DIR/bin"
+          else
+            CLANG_BIN="$(dirname "$(find "$CLANG_DIR" -maxdepth 3 \( -type f -o -type l \) -name clang -print -quit)")"
+          fi
+          echo "CLANG_BIN=$CLANG_BIN" >> "$GITHUB_ENV"
+          "$CLANG_BIN/clang" --version
+
+      - name: Clone Redmi A1 (ice) 4.19 kernel source
+        env:
+          KERNEL_REPO: ${{ inputs.kernel_repo }}
+          KERNEL_BRANCH: ${{ inputs.kernel_branch }}
+        run: |
+          set -euo pipefail
+          KDIR="${{ github.workspace }}/kernel_src"
+          rm -rf "$KDIR"
+          git clone --single-branch --branch "$KERNEL_BRANCH" --depth 1 \
+            "$KERNEL_REPO" "$KDIR"
+          git -C "$KDIR" log -1 --oneline
+
+      - name: Configure ice_defconfig (ARCH=arm 32-bit)
+        env:
+          DEFCONFIG: ${{ inputs.defconfig }}
+          LOCALVERSION: ${{ inputs.localversion }}
+        run: |
+          set -euo pipefail
+          KDIR="${{ github.workspace }}/kernel_src"
+          GCC_DIR="${{ github.workspace }}/tc/gcc49"
+          export PATH="${CLANG_BIN:+$CLANG_BIN:}$GCC_DIR/bin:$PATH"
+          export ARCH=arm
+          export SUBARCH=arm
+          export CROSS_COMPILE=arm-linux-androideabi-
+          export KBUILD_BUILD_USER=malnarchy
+          export KBUILD_BUILD_HOST=ice
+
+          if [ ! -f "$KDIR/arch/arm/configs/$DEFCONFIG" ]; then
+            echo "ERROR: $DEFCONFIG tidak ditemukan. Defconfig tersedia yang cocok:"
+            find "$KDIR/arch/arm/configs" -maxdepth 2 -type f \( -iname "*ice*" -o -iname "*mt6761*" -o -iname "*a1*" \)
+            exit 1
+          fi
+
+          cd "$KDIR"
+          MAKE_ARGS=(O=out ARCH=arm CROSS_COMPILE=arm-linux-androideabi- LOCALVERSION="$LOCALVERSION")
+          if [ -n "${CLANG_BIN:-}" ]; then
+            MAKE_ARGS+=(
+              CC=clang
+              CLANG_TRIPLE=arm-linux-gnueabi-
+              LD=arm-linux-androideabi-ld
+              AS=arm-linux-androideabi-as
+              AR=arm-linux-androideabi-ar
+              NM=arm-linux-androideabi-nm
+              OBJCOPY=arm-linux-androideabi-objcopy
+              OBJDUMP=arm-linux-androideabi-objdump
+              STRIP=arm-linux-androideabi-strip
+              LLVM_IAS=0
+            )
+          fi
+
+          which arm-linux-androideabi-as
+          make "${MAKE_ARGS[@]}" "$DEFCONFIG"
+
+      - name: Compile kernel image (ARCH=arm)
+        env:
+          LOCALVERSION: ${{ inputs.localversion }}
+        run: |
+          set -euo pipefail
+          cd "${{ github.workspace }}/kernel_src"
+          GCC_DIR="${{ github.workspace }}/tc/gcc49"
+          export PATH="${CLANG_BIN:+$CLANG_BIN:}$GCC_DIR/bin:$PATH"
+          export ARCH=arm
+          export SUBARCH=arm
+          export CROSS_COMPILE=arm-linux-androideabi-
+          export KBUILD_BUILD_USER=malnarchy
+          export KBUILD_BUILD_HOST=ice
+
+          MAKE_ARGS=(O=out -j"$(nproc)" ARCH=arm CROSS_COMPILE=arm-linux-androideabi- LOCALVERSION="$LOCALVERSION")
+          if [ -n "${CLANG_BIN:-}" ]; then
+            MAKE_ARGS+=(
+              CC=clang
+              CLANG_TRIPLE=arm-linux-gnueabi-
+              LD=arm-linux-androideabi-ld
+              AS=arm-linux-androideabi-as
+              AR=arm-linux-androideabi-ar
+              NM=arm-linux-androideabi-nm
+              OBJCOPY=arm-linux-androideabi-objcopy
+              OBJDUMP=arm-linux-androideabi-objdump
+              STRIP=arm-linux-androideabi-strip
+              LLVM_IAS=0
+            )
+          fi
+
+          make "${MAKE_ARGS[@]}" zImage
+          if grep -q '^CONFIG_BUILD_ARM_APPENDED_DTB_IMAGE=y' out/.config; then
+            make "${MAKE_ARGS[@]}" zImage-dtb
+          fi
+          if grep -q '^CONFIG_OF=y' out/.config; then
+            make "${MAKE_ARGS[@]}" dtbs
+          fi
+          ls -lh out/arch/arm/boot/
+
+      - name: Verify compiled image markers and package output
+        env:
+          LOCALVERSION: ${{ inputs.localversion }}
+        run: |
+          set -euo pipefail
+          KDIR="${{ github.workspace }}/kernel_src"
+          OUT="${{ github.workspace }}/kernel_out"
+          rm -rf "$OUT"
+          mkdir -p "$OUT"
+
+          if [ -f "$KDIR/out/arch/arm/boot/zImage-dtb" ]; then
+            cp "$KDIR/out/arch/arm/boot/zImage-dtb" "$OUT/zImage-dtb"
+          fi
+          cp "$KDIR/out/arch/arm/boot/zImage" "$OUT/zImage"
+          if [ -d "$KDIR/out/arch/arm/boot/dts" ]; then
+            find "$KDIR/out/arch/arm/boot/dts" -name "*.dtb" -exec cp {} "$OUT/" \;
+          fi
+          cp "$KDIR/out/.config" "$OUT/config"
+
+          file "$KDIR/out/vmlinux" | tee "$OUT/build_info.txt"
+
+          python3 - "$KDIR/out/vmlinux" "$LOCALVERSION" "$OUT/build_info.txt" <<'PYEOF'
+          import re, sys
+
+          v = open(sys.argv[1], "rb").read()
+          localver = sys.argv[2].encode()
+          info_path = sys.argv[3]
+
+          m_ver = re.search(rb"Linux version [^\x00\n]{10,200}", v)
+          if m_ver:
+              banner = m_ver.group(0).decode("utf-8", errors="ignore")
+              print(banner)
+              with open(info_path, "a") as f:
+                  f.write(banner + "\n")
+
+          required = [b"4.19", b"malnarchy@ice"]
+          if localver:
+              required.append(localver)
+
+          for m in required:
+              c = v.count(m)
+              print(f"[REQUIRED] marker {m.decode()}: {c}")
+              assert c > 0, f"Missing required marker: {m.decode()}"
+
+          info_markers = [b"zram", b"mtkfb", b"mt6761", b"mt6357", b"ged", b"pvr", b"wmt"]
+          for m in info_markers:
+              print(f"[INFO] marker {m.decode()}: {v.count(m)}")
+          PYEOF
+
+      - name: Upload Redmi A1 (ice) kernel artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kernel-4.19${{ inputs.localversion }}-ice
+          path: kernel_out/*
+          if-no-files-found: error
