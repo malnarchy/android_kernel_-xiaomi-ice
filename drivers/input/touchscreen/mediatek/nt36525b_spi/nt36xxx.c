@@ -62,7 +62,7 @@ extern int32_t nvt_extra_proc_init(void);
 extern void nvt_extra_proc_deinit(void);
 #endif
 
-extern nvt_ts_0x11_cmd(void);
+extern int32_t nvt_ts_0x11_cmd(void);
 
 #if NVT_TOUCH_MP
 extern int32_t nvt_mp_proc_init(void);

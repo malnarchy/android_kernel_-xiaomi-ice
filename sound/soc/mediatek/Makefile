@@ -144,7 +144,6 @@ ifneq ($(MTK_CODEC),)
 subdir-ccflags-y += -I$(src)/codec/$(MTK_CODEC)
 endif
 
-subdir-ccflags-y += -Wno-incompatible-pointer-types
 
 # Update pmic built flow to avoid codec init later than codec probe
 ifneq ($(MTK_CODEC),)
