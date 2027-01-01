@@ -485,7 +485,9 @@ static unsigned int *cpu_power_gain_down = CPU_POWER_GAIN(Down, High, 0);
 
 #include <mt-plat/mtk_chip.h>
 
+#ifdef CM_GET_VERSION
 static int cm_get_version = -1;
+#endif
 static int get_version(void)
 {
 #ifdef CM_GET_VERSION
