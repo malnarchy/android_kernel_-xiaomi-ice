@@ -415,7 +415,7 @@ static ssize_t ccci_dump_fops_write(struct file *file,
 	res = ccci_dump_write(0, CCCI_DUMP_MD_INIT, dump_flag, "%s\n", infor_buf);
 	if (unlikely(res < 0)) {
 		pr_info("[ccci0/util]ccci dump write fail, size=%lu, info:%s, res:%d\n",
-		       size, infor_buf, res);
+		       (unsigned long)size, infor_buf, res);
 	}
 	return size;
 }
@@ -492,7 +492,7 @@ int ccci_dump_write(int md_id, int buf_type,
 					     now_time.tm_hour,
 					     now_time.tm_min,
 					     now_time.tm_sec,
-					     (unsigned int)savetv.tv_usec);
+					     (int)savetv.tv_usec);
 
 			write_len += scnprintf(temp_log + write_len,
 					      CCCI_LOG_MAX_WRITE - write_len,
